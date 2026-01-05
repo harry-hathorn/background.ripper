@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.25-bookworm AS builder
+FROM golang:1.25-alpine AS builder
 
 WORKDIR /build
 
@@ -7,17 +7,15 @@ WORKDIR /build
 COPY go.mod go.sum* ./
 RUN go mod download || true
 
-# Copy source and build
+# Copy source and build (patch out hwaccel cuda for CPU-only)
 COPY *.go ./
+RUN sed -i 's/-hwaccel cuda//' main.go
 RUN CGO_ENABLED=0 GOOS=linux go build -a -ldflags='-s -w' -o background-ripper .
 
-# Runtime stage - CUDA + ffmpeg with hardware acceleration
-FROM nvidia/cuda:12.4.0-runtime-ubuntu22.04
+# Runtime stage - Alpine with ffmpeg
+FROM alpine:3.20
 
-# Install ffmpeg with full codec and hardware acceleration support
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache ffmpeg
 
 WORKDIR /app
 
